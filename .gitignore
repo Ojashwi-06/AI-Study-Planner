@@ -1,0 +1,30 @@
+# Python
+.venv/
+.venv_backup/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Frontend
+node_modules/
+build/
+dist/
+coverage/
+
+# Environment variables and secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Temporary files
+*.log
+uploads/
+.DS_Store
+Thumbs.db
+
+# IDE
+.vscode/
+.idea/
