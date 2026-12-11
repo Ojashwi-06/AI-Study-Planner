@@ -1,41 +1,62 @@
+from collections import deque
 from datetime import date, timedelta
+from math import isfinite
 
-DIFFICULTY_WEIGHT = {
-    "easy": 1,
-    "medium": 1.5,
-    "hard": 2
-}
+DIFFICULTY_MINUTES = {"easy": 120, "medium": 180, "hard": 240}
 
-def generate_ai_plan(topics, exam_date, daily_hours):
-    today = date.today()
-    total_days = (exam_date - today).days
 
-    weighted_topics = []
-    for t in topics:
-        weighted_topics.append({
-            "topic": t["topic"],
-            "subject": t["subject"],
-            "hours": DIFFICULTY_WEIGHT[t["difficulty"]] * 2  # base 2 hrs
-        })
-
+def generate_ai_plan(topics, exam_date, daily_hours, *, start_date=None):
+    today = start_date or date.today()
+    days = (exam_date - today).days
+    if not 1 <= days <= 365:
+        raise ValueError("Exam date must be 1 to 365 days in the future.")
+    if not isfinite(daily_hours) or not 1 <= daily_hours <= 12:
+        raise ValueError("Daily study hours must be between 1 and 12.")
+    if not topics:
+        raise ValueError("No study topics were detected.")
+    daily = int(daily_hours * 60)
+    capacity = days * daily
+    ordered = sorted(topics, key=lambda t: -DIFFICULTY_MINUTES[t["difficulty"]])
+    queue = deque(dict(t, remaining=DIFFICULTY_MINUTES[t["difficulty"]]) for t in ordered)
+    required = sum(t["remaining"] for t in queue)
+    revision_budget = min(capacity // 5, max(0, capacity - required))
     plan = []
-    current_day = today
+    completed = []
+    studied = revised = revision_index = 0
 
-    for _ in range(total_days):
-        capacity = daily_hours
-        while capacity > 0 and weighted_topics:
-            t = weighted_topics[0]
-            used = min(capacity, t["hours"])
-            plan.append({
-                "date": current_day.isoformat(),
-                "subject": t["subject"],
-                "topic": t["topic"],
-                "hours": round(used, 1)
-            })
-            t["hours"] -= used
-            capacity -= used
-            if t["hours"] <= 0:
-                weighted_topics.pop(0)
-        current_day += timedelta(days=1)
+    def session(day, topic, minutes, kind):
+        plan.append({"date": day.isoformat(), "subject": topic["subject"],
+                     "topic": topic["topic"], "difficulty": topic["difficulty"],
+                     "minutes": minutes, "hours": round(minutes / 60, 2), "type": kind})
 
-    return plan
+    for offset in range(days):
+        day = today + timedelta(days=offset)
+        remaining = daily
+        while remaining and queue:
+            topic = queue[0]
+            used = min(remaining, topic["remaining"])
+            session(day, topic, used, "study")
+            studied += used
+            remaining -= used
+            topic["remaining"] -= used
+            if not topic["remaining"]:
+                completed.append(queue.popleft())
+        while remaining and completed and revised < revision_budget:
+            topic = completed[revision_index % len(completed)]
+            used = min(remaining, 30, revision_budget - revised)
+            session(day, topic, used, "revision")
+            revised += used
+            remaining -= used
+            revision_index += 1
+
+    return {"plan": plan, "summary": {
+        "available_minutes": capacity, "required_study_minutes": required,
+        "scheduled_study_minutes": studied, "revision_minutes": revised,
+        "unscheduled_minutes": required - studied,
+        "coverage_percent": round(100 * studied / required, 1),
+        "fully_scheduled_topics": len(completed), "total_topics": len(topics),
+        "unused_minutes": capacity - studied - revised},
+        "unscheduled_topics": [
+            {"subject": t["subject"], "topic": t["topic"],
+             "difficulty": t["difficulty"], "remaining_minutes": t["remaining"]}
+            for t in queue]}
