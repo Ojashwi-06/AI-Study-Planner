@@ -94,3 +94,24 @@ def reschedule_plan(request: RescheduleRequest):
                           "remaining_minutes": total - done,
                           "actual_coverage_percent": round(100 * done / total, 1)}
     return result
+
+
+from planner.semester_scheduler import generate_semester_plan
+
+class SemesterTopic(ProgressTopic):
+    subject_id: str = Field(min_length=1, max_length=100)
+    exam_date: date
+
+class SemesterRequest(BaseModel):
+    topics: list[SemesterTopic] = Field(min_length=1, max_length=2000)
+    weekly_minutes: list[int] = Field(min_length=7, max_length=7)
+
+@app.post("/generate-semester-plan")
+def semester_plan(request: SemesterRequest):
+    topics = [t.model_dump() for t in request.topics]
+    if len({(t["subject_id"], t["topic_id"]) for t in topics}) != len(topics):
+        raise HTTPException(422, "Duplicate topic IDs within a subject.")
+    try:
+        return generate_semester_plan(topics, request.weekly_minutes)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc))
