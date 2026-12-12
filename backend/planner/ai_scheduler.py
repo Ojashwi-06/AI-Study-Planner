@@ -10,7 +10,7 @@ def topic_minutes(topic):
     return topic.get("estimated_minutes") or DIFFICULTY_MINUTES[topic["difficulty"]]
 
 
-def generate_ai_plan(topics, exam_date, daily_hours, *, start_date=None):
+def generate_ai_plan(topics, exam_date, daily_hours, *, start_date=None, weekly_minutes=None):
     today = start_date or date.today()
     days = (exam_date - today).days
     if not 1 <= days <= 365:
@@ -20,7 +20,11 @@ def generate_ai_plan(topics, exam_date, daily_hours, *, start_date=None):
     if not topics:
         raise ValueError("No study topics were detected.")
     daily = int(daily_hours * 60)
-    capacity = days * daily
+    if weekly_minutes is not None and (len(weekly_minutes) != 7 or any(type(v) is not int or not 0 <= v <= 720 for v in weekly_minutes) or not any(weekly_minutes)):
+        raise ValueError("Provide seven daily minute values (0–720), with some study time.")
+    def day_capacity(day):
+        return daily if weekly_minutes is None else weekly_minutes[day.weekday()]
+    capacity = sum(day_capacity(today + timedelta(days=i)) for i in range(days))
     topics = [dict(t, topic_id=t.get("topic_id") or uuid4().hex) for t in topics]
     ordered = sorted(topics, key=lambda t: (-{"high": 3, "medium": 2, "low": 1}[t.get("priority", "medium")], -DIFFICULTY_MINUTES[t["difficulty"]]))
     queue = deque(dict(t, remaining=topic_minutes(t) - t.get("completed_minutes", 0)) for t in ordered)
@@ -38,7 +42,7 @@ def generate_ai_plan(topics, exam_date, daily_hours, *, start_date=None):
 
     for offset in range(days):
         day = today + timedelta(days=offset)
-        remaining = daily
+        remaining = day_capacity(day)
         while remaining and queue:
             topic = queue[0]
             used = min(remaining, topic["remaining"])
