@@ -1,9 +1,10 @@
 from fastapi import FastAPI, UploadFile, File, Form, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
+from pydantic import BaseModel, Field
+from typing import Literal
 from datetime import date
-from math import isfinite
 from planner.parser import extract_text_from_pdf
-from planner.topic_extractor import extract_topics
+from planner.topic_extractor import extract_structured_topics
 from planner.difficulty_estimator import estimate_difficulty
 from planner.ai_scheduler import generate_ai_plan
 
@@ -11,13 +12,17 @@ app = FastAPI(title="AI Study Planner")
 app.add_middleware(CORSMiddleware, allow_origins=["*"],
                    allow_credentials=False, allow_methods=["*"], allow_headers=["*"])
 
-@app.post("/generate-ai-plan")
-def generate_ai_plan_api(file: UploadFile = File(...),
-                         exam_date: date = Form(...), daily_hours: float = Form(...)):
-    if not 1 <= (exam_date - date.today()).days <= 365:
-        raise HTTPException(422, "Exam date must be 1 to 365 days in the future.")
-    if not isfinite(daily_hours) or not 1 <= daily_hours <= 12:
-        raise HTTPException(422, "Daily study hours must be between 1 and 12.")
+class Topic(BaseModel):
+    subject: str = Field(min_length=1, max_length=200)
+    topic: str = Field(min_length=1, max_length=500)
+    difficulty: Literal["easy", "medium", "hard"]
+
+class PlanRequest(BaseModel):
+    topics: list[Topic] = Field(min_length=1, max_length=500)
+    exam_date: date
+    daily_hours: float
+
+def read_topics(file):
     if file.file.read(5) != b"%PDF-":
         raise HTTPException(415, "Please upload a valid PDF.")
     file.file.seek(0, 2)
@@ -30,10 +35,32 @@ def generate_ai_plan_api(file: UploadFile = File(...),
         raise HTTPException(422, "Unable to read this PDF.")
     if not text.strip():
         raise HTTPException(422, "No readable text found in PDF.")
-    topics = [{"subject": "General", "topic": t, "difficulty": estimate_difficulty(t)}
-              for t in extract_topics(text)]
+    topics = [dict(t, difficulty=estimate_difficulty(t["topic"]))
+              for t in extract_structured_topics(text)]
+    if not topics:
+        raise HTTPException(422, "No study topics were detected.")
+    if len(topics) > 500:
+        raise HTTPException(422, "Too many topics. Please upload a smaller syllabus.")
+    return topics
+
+def build_plan(topics, exam_date, daily_hours):
     try:
         result = generate_ai_plan(topics, exam_date, daily_hours)
     except ValueError as exc:
         raise HTTPException(422, str(exc))
     return {"status": "success", "topics_detected": len(topics), **result}
+
+@app.post("/extract-topics")
+def extract_topics_api(file: UploadFile = File(...)):
+    topics = read_topics(file)
+    return {"status": "success", "topics_detected": len(topics), "topics": topics}
+
+@app.post("/generate-custom-plan")
+def generate_custom_plan(request: PlanRequest):
+    return build_plan([t.model_dump() for t in request.topics],
+                      request.exam_date, request.daily_hours)
+
+@app.post("/generate-ai-plan")
+def generate_ai_plan_api(file: UploadFile = File(...),
+                         exam_date: date = Form(...), daily_hours: float = Form(...)):
+    return build_plan(read_topics(file), exam_date, daily_hours)
