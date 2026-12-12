@@ -17,6 +17,9 @@ class Topic(BaseModel):
     topic: str = Field(min_length=1, max_length=500)
     difficulty: Literal["easy", "medium", "hard"]
 
+    estimated_minutes: int | None = Field(default=None, ge=15, le=1440)
+    priority: Literal["low", "medium", "high"] = "medium"
+
 class PlanRequest(BaseModel):
     topics: list[Topic] = Field(min_length=1, max_length=500)
     exam_date: date
@@ -66,7 +69,7 @@ def generate_ai_plan_api(file: UploadFile = File(...),
     return build_plan(read_topics(file), exam_date, daily_hours)
 
 
-from planner.ai_scheduler import DIFFICULTY_MINUTES
+from planner.ai_scheduler import topic_minutes
 
 class ProgressTopic(Topic):
     topic_id: str = Field(min_length=1, max_length=100)
@@ -81,10 +84,10 @@ def reschedule_plan(request: RescheduleRequest):
     if len({t["topic_id"] for t in topics}) != len(topics):
         raise HTTPException(422, "Topic IDs must be unique.")
     for t in topics:
-        if t["completed_minutes"] > DIFFICULTY_MINUTES[t["difficulty"]]:
+        if t["completed_minutes"] > topic_minutes(t):
             raise HTTPException(422, "Completed minutes exceed topic workload.")
     result = build_plan(topics, request.exam_date, request.daily_hours)
-    total = sum(DIFFICULTY_MINUTES[t["difficulty"]] for t in topics)
+    total = sum(topic_minutes(t) for t in topics)
     done = sum(t["completed_minutes"] for t in topics)
     result["progress"] = {"total_study_minutes": total, "completed_minutes": done,
                           "remaining_minutes": total - done,
