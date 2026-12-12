@@ -64,3 +64,29 @@ def generate_custom_plan(request: PlanRequest):
 def generate_ai_plan_api(file: UploadFile = File(...),
                          exam_date: date = Form(...), daily_hours: float = Form(...)):
     return build_plan(read_topics(file), exam_date, daily_hours)
+
+
+from planner.ai_scheduler import DIFFICULTY_MINUTES
+
+class ProgressTopic(Topic):
+    topic_id: str = Field(min_length=1, max_length=100)
+    completed_minutes: int = Field(default=0, ge=0)
+
+class RescheduleRequest(PlanRequest):
+    topics: list[ProgressTopic] = Field(min_length=1, max_length=500)
+
+@app.post("/reschedule-plan")
+def reschedule_plan(request: RescheduleRequest):
+    topics = [t.model_dump() for t in request.topics]
+    if len({t["topic_id"] for t in topics}) != len(topics):
+        raise HTTPException(422, "Topic IDs must be unique.")
+    for t in topics:
+        if t["completed_minutes"] > DIFFICULTY_MINUTES[t["difficulty"]]:
+            raise HTTPException(422, "Completed minutes exceed topic workload.")
+    result = build_plan(topics, request.exam_date, request.daily_hours)
+    total = sum(DIFFICULTY_MINUTES[t["difficulty"]] for t in topics)
+    done = sum(t["completed_minutes"] for t in topics)
+    result["progress"] = {"total_study_minutes": total, "completed_minutes": done,
+                          "remaining_minutes": total - done,
+                          "actual_coverage_percent": round(100 * done / total, 1)}
+    return result
