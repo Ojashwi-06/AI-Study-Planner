@@ -24,6 +24,7 @@ class PlanRequest(BaseModel):
     topics: list[Topic] = Field(min_length=1, max_length=500)
     exam_date: date
     daily_hours: float
+    weekly_minutes: list[int] | None = Field(default=None, min_length=7, max_length=7)
 
 def read_topics(file):
     if file.file.read(5) != b"%PDF-":
@@ -46,9 +47,9 @@ def read_topics(file):
         raise HTTPException(422, "Too many topics. Please upload a smaller syllabus.")
     return topics
 
-def build_plan(topics, exam_date, daily_hours):
+def build_plan(topics, exam_date, daily_hours, weekly_minutes=None):
     try:
-        result = generate_ai_plan(topics, exam_date, daily_hours)
+        result = generate_ai_plan(topics, exam_date, daily_hours, weekly_minutes=weekly_minutes)
     except ValueError as exc:
         raise HTTPException(422, str(exc))
     return {"status": "success", "topics_detected": len(topics), **result}
@@ -61,7 +62,7 @@ def extract_topics_api(file: UploadFile = File(...)):
 @app.post("/generate-custom-plan")
 def generate_custom_plan(request: PlanRequest):
     return build_plan([t.model_dump() for t in request.topics],
-                      request.exam_date, request.daily_hours)
+                      request.exam_date, request.daily_hours, request.weekly_minutes)
 
 @app.post("/generate-ai-plan")
 def generate_ai_plan_api(file: UploadFile = File(...),
@@ -86,7 +87,7 @@ def reschedule_plan(request: RescheduleRequest):
     for t in topics:
         if t["completed_minutes"] > topic_minutes(t):
             raise HTTPException(422, "Completed minutes exceed topic workload.")
-    result = build_plan(topics, request.exam_date, request.daily_hours)
+    result = build_plan(topics, request.exam_date, request.daily_hours, request.weekly_minutes)
     total = sum(topic_minutes(t) for t in topics)
     done = sum(t["completed_minutes"] for t in topics)
     result["progress"] = {"total_study_minutes": total, "completed_minutes": done,
