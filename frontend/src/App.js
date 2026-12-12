@@ -1,180 +1,30 @@
-import React, { useState, useEffect } from "react";
+import React, {useState,useEffect} from "react";
 import "./App.css";
-
-function App() {
-  const [file, setFile] = useState(null);
-  const [examDate, setExamDate] = useState("");
-  const [dailyHours, setDailyHours] = useState("");
-  const [plan, setPlan] = useState(null);
-  const [progress, setProgress] = useState(0);
-  const [selectedDay, setSelectedDay] = useState(null);
-
-  // Calculate progress when plan changes
-  useEffect(() => {
-    if (plan && plan.length > 0) {
-      const completedDays = plan.filter(p => p.completed).length;
-      const totalDays = plan.length;
-      setProgress(Math.round((completedDays / totalDays) * 100));
-    }
-  }, [plan]);
-
-  const submitForm = async (e) => {
-    e.preventDefault();
-
-    const formData = new FormData();
-    formData.append("file", file);
-    formData.append("exam_date", examDate);
-    formData.append("daily_hours", dailyHours);
-
-    try {
-      const res = await fetch("http://127.0.0.1:8000/generate-ai-plan", {
-        method: "POST",
-        body: formData,
-      });
-
-      const data = await res.json();
-      // Add completed property to each plan item
-      const planWithCompletion = data.plan.map(item => ({
-        ...item,
-        completed: false
-      }));
-      setPlan(planWithCompletion);
-    } catch (err) {
-      alert("Backend not running");
-    }
-  };
-
-  const toggleDayCompletion = (index) => {
-    const updatedPlan = [...plan];
-    updatedPlan[index].completed = !updatedPlan[index].completed;
-    setPlan(updatedPlan);
-  };
-
-  const getDayOfWeek = (dateString) => {
-    const days = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-    const date = new Date(dateString);
-    return days[date.getDay()];
-  };
-
-  return (
-    <div className="app-overlay">
-      <div className="app-shell">
-        <div className="app-title">📚 AI Study Planner</div>
-
-        <form className="glass-form" onSubmit={submitForm}>
-          <div className="form-block full">
-            <label>📄 Syllabus PDF</label>
-            <input type="file" accept=".pdf" onChange={(e) => setFile(e.target.files[0])} required />
-          </div>
-
-          <div className="form-row">
-            <div className="form-block">
-              <label>📅 Exam Date</label>
-              <input type="date" value={examDate} onChange={(e) => setExamDate(e.target.value)} required />
-            </div>
-
-            <div className="form-block">
-              <label>⏱️ Study Hours / Day</label>
-              <input
-                type="number"
-                step="0.5"
-                min="1"
-                max="12"
-                value={dailyHours}
-                onChange={(e) => setDailyHours(e.target.value)}
-                required
-              />
-            </div>
-          </div>
-
-          <button className="submit-btn">✨ Generate Study Plan</button>
-        </form>
-
-        {/* Progress Bar */}
-        {plan && (
-          <div className="progress-section">
-            <div className="progress-header">
-              <span>📊 Study Progress</span>
-              <span className="progress-percent">{progress}%</span>
-            </div>
-            <div className="progress-bar">
-              <div 
-                className="progress-fill" 
-                style={{ width: `${progress}%` }}
-              ></div>
-            </div>
-            <div className="progress-stats">
-              <span>📅 {plan.length} days total</span>
-              <span>✅ {plan.filter(p => p.completed).length} days completed</span>
-            </div>
-          </div>
-        )}
-
-        {/* Calendar View */}
-        {plan && (
-          <div className="calendar-section">
-            <div className="calendar-title">🗓️ Study Calendar</div>
-            
-            {/* Calendar Grid */}
-            <div className="calendar-grid">
-              {plan.map((p, i) => (
-                <div 
-                  className={`calendar-day ${p.completed ? 'completed' : ''} ${selectedDay === i ? 'selected' : ''}`}
-                  key={i}
-                  onClick={() => setSelectedDay(i)}
-                >
-                  <div className="day-header">
-                    <span className="day-date">{p.date.split('-')[2]}</span>
-                    <span className="day-name">{getDayOfWeek(p.date)}</span>
-                  </div>
-                  <div className="day-content">
-                    <div className="day-topic">{p.topic}</div>
-                    <div className="day-hours">⏱️ {p.hours} hrs</div>
-                  </div>
-                  <button 
-                    className={`complete-btn ${p.completed ? 'completed' : ''}`}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      toggleDayCompletion(i);
-                    }}
-                  >
-                    {p.completed ? '✓ Completed' : 'Mark Complete'}
-                  </button>
-                </div>
-              ))}
-            </div>
-
-            {/* Selected Day Details */}
-            {selectedDay !== null && plan[selectedDay] && (
-              <div className="day-detail-card">
-                <div className="detail-header">
-                  <h3>📖 Day {selectedDay + 1} Details</h3>
-                  <button className="close-btn" onClick={() => setSelectedDay(null)}>×</button>
-                </div>
-                <div className="detail-content">
-                  <div className="detail-item">
-                    <strong>Date:</strong> {plan[selectedDay].date}
-                  </div>
-                  <div className="detail-item">
-                    <strong>Topic:</strong> {plan[selectedDay].topic}
-                  </div>
-                  <div className="detail-item">
-                    <strong>Study Hours:</strong> {plan[selectedDay].hours} hours
-                  </div>
-                  <div className="detail-item">
-                    <strong>Status:</strong> 
-                    <span className={`status ${plan[selectedDay].completed ? 'completed' : 'pending'}`}>
-                      {plan[selectedDay].completed ? '✓ Completed' : '⏳ Pending'}
-                    </span>
-                  </div>
-                </div>
-              </div>
-            )}
-          </div>
-        )}
-      </div>
-    </div>
-  );
+const API=(process.env.REACT_APP_API_URL||"http://127.0.0.1:8000").replace(/\/$/,"");
+const KEY="studybrew-v2", weights={easy:120,medium:180,hard:240};
+const today=()=>{const d=new Date();return [d.getFullYear(),String(d.getMonth()+1).padStart(2,"0"),String(d.getDate()).padStart(2,"0")].join("-")};
+const fmt=n=>Math.floor(n/60)+"h "+n%60+"m";
+function load(){try{return JSON.parse(localStorage.getItem(KEY))||{}}catch{return {}}}
+async function post(path,body){const json=!(body instanceof FormData);const r=await fetch(API+path,{method:"POST",body:json?JSON.stringify(body):body,...(json?{headers:{"Content-Type":"application/json"}}:{})});const d=await r.json();if(!r.ok)throw Error(typeof d.detail==="string"?d.detail:"Check your inputs.");return d}
+export default function App(){
+ const [saved]=useState(load),[theme,setTheme]=useState(saved.theme||"morning"),[topics,setTopics]=useState(saved.topics||[]),[date,setDate]=useState(saved.date||""),[hours,setHours]=useState(saved.hours||3),[result,setResult]=useState(saved.result||null),[logs,setLogs]=useState(saved.logs||{}),[history,setHistory]=useState(saved.history||[]),[file,setFile]=useState(null),[busy,setBusy]=useState(""),[error,setError]=useState(""),[filter,setFilter]=useState("all");
+ useEffect(()=>{try{localStorage.setItem(KEY,JSON.stringify({theme,topics,date,hours,result,logs,history}))}catch{}},[theme,topics,date,hours,result,logs,history]);
+ const sessions=result?.plan||[];
+ const progress=(result?.topics||[]).map(t=>({...t,completed_minutes:Math.min(weights[t.difficulty],(t.completed_minutes||0)+sessions.filter(s=>s.topic_id===t.topic_id&&s.type==="study").reduce((n,s)=>n+(logs[s.session_id]||0),0))}));
+ const total=progress.reduce((n,t)=>n+weights[t.difficulty],0),done=progress.reduce((n,t)=>n+t.completed_minutes,0),pct=total?Math.round(done/total*100):0;
+ const missed=sessions.filter(s=>s.date<today()&&(logs[s.session_id]||0)<s.minutes).length;
+ async function run(label,fn){setBusy(label);setError("");try{await fn()}catch(e){setError(e.message||"Request failed")}finally{setBusy("")}}
+ function extract(){if(!file)return setError("Choose a PDF first.");if(file.size>10485760)return setError("PDF must be at most 10 MB.");if(result&&!window.confirm("Replace your current plan and progress?"))return;run("Reading syllabus…",async()=>{const b=new FormData();b.append("file",file);const d=await post("/extract-topics",b);setTopics(d.topics);setResult(null);setLogs({});setHistory([])})}
+ function generate(adaptive){if(!date||date<=today()||!Number.isFinite(Number(hours))||Number(hours)<1||Number(hours)>12)return setError("Choose a future exam date and 1–12 study hours.");if(!adaptive&&(!topics.length||topics.some(t=>!t.topic.trim()||!t.subject.trim())))return setError("Enter valid topics and modules.");run("Brewing your plan…",async()=>{const d=await post(adaptive?"/reschedule-plan":"/generate-custom-plan",{topics:adaptive?progress:topics,exam_date:date,daily_hours:Number(hours)});setHistory(adaptive?[...history,...sessions.filter(s=>logs[s.session_id]>0).map(s=>({...s,actual:logs[s.session_id]}))]:[]);setResult(d);setLogs({});setFilter("all")})}
+ function edit(i,k,v){setTopics(old=>old.map((t,j)=>i===j?{...t,[k]:v}:t))}
+ const visible=sessions.filter(s=>filter==="all"||(filter==="done"?(logs[s.session_id]||0)===s.minutes:(logs[s.session_id]||0)<s.minutes));
+ const groups=visible.reduce((a,s)=>{(a[s.date]||=[]).push(s);return a},{});
+ return <div className={"brew "+theme}><header className="top"><a className="brand" href="#desk"><svg viewBox="0 0 48 48" width="42" height="42" fill="none" stroke="currentColor" strokeWidth="2"><path d="M9 20h25v9a12.5 12.5 0 0 1-25 0zM34 22h4a5 5 0 0 1 0 10h-4M5 43h37M17 15c-5-5 5-6 0-12M26 15c-5-5 5-6 0-12"/></svg><span>StudyBrew<small>THE STUDY CAFÉ</small></span></a><nav><a href="#desk">Study desk</a><a href="#notebook">Notebook</a><a href="#schedule">Schedule</a><a href="#journal">Journal</a></nav><button className="outline" onClick={()=>setTheme(theme==="morning"?"midnight":"morning")}>{theme==="morning"?"☾ Midnight Brew":"☀ Morning Brew"}</button></header>
+ <main id="desk"><section className="hero"><div><span className="kicker">A LITTLE PROGRESS EVERY DAY</span><h1>Good things<br/>take <em>brew time.</em></h1><p>A quiet corner to plan your syllabus, focus and keep moving.</p><a className="hero-link" href="#notebook">Open your notebook →</a></div><svg className="cup" viewBox="0 0 240 180" fill="none" stroke="currentColor" strokeWidth="2"><ellipse cx="112" cy="151" rx="91" ry="13"/><path d="M48 67h126v36a63 45 0 0 1-126 0zM174 78h18a20 20 0 0 1 0 40h-22M84 53c-24-20 25-22 0-43M116 53c-24-20 25-22 0-43M148 53c-24-20 25-22 0-43"/><ellipse cx="111" cy="67" rx="63" ry="10"/></svg></section>
+ <section className="receipt"><div><small>SYLLABUS PROGRESS</small><strong>{pct}%</strong><progress value={pct} max="100"/></div><div><small>STUDY TIME</small><strong>{fmt(done)}</strong><span>of {fmt(total)} estimated</span></div><div><small>EXAM COUNTDOWN</small><strong>{date?Math.max(0,Math.round((Date.parse(date)-Date.parse(today()))/86400000)):"—"}</strong><span>days remaining</span></div><div><small>MISSED SESSIONS</small><strong>{missed}</strong><span>ready to reschedule</span></div></section>
+ {error&&<p className="warning" role="alert">{error}</p>}
+ <section className="paper" id="notebook"><span className="kicker">01 / COURSE NOTEBOOK</span><h2>What's on the syllabus?</h2><fieldset disabled={!!busy}><div className="formgrid"><label>Syllabus PDF<input type="file" accept=".pdf,application/pdf" onChange={e=>setFile(e.target.files[0])}/></label><button onClick={extract}>Extract topics</button><label>Exam date<input type="date" value={date} onChange={e=>setDate(e.target.value)}/></label><label>Hours per day<input type="number" min="1" max="12" step=".5" value={hours} onChange={e=>setHours(e.target.value)}/></label></div>
+ {!result?<><div className="line"><h3>Review topics ({topics.length})</h3><button className="outline" onClick={()=>setTopics([...topics,{subject:"General",topic:"",difficulty:"medium"}])}>+ Add topic</button></div>{topics.map((t,i)=><div className="topic" key={i}><input aria-label="Module" value={t.subject} onChange={e=>edit(i,"subject",e.target.value)}/><input aria-label="Topic" placeholder="Topic name" value={t.topic} onChange={e=>edit(i,"topic",e.target.value)}/><select aria-label="Difficulty" value={t.difficulty} onChange={e=>edit(i,"difficulty",e.target.value)}>{Object.keys(weights).map(k=><option key={k}>{k}</option>)}</select><button className="outline" onClick={()=>setTopics(topics.filter((_,j)=>j!==i))}>Remove</button></div>)}<button disabled={!topics.length} onClick={()=>generate(false)}>Brew my study plan</button></>:<div className="actions"><button onClick={()=>generate(true)}>Reschedule remaining work</button><button className="outline" onClick={()=>{if(window.confirm("Discard schedule and progress?")){setResult(null);setLogs({});setHistory([])}}}>Edit topics / start over</button></div>}</fieldset>{busy&&<p role="status">{busy}</p>}</section>
+ <section className="paper" id="schedule"><span className="kicker">02 / TODAY'S BREW</span><div className="line"><h2>Study schedule</h2><select aria-label="Filter sessions" value={filter} onChange={e=>setFilter(e.target.value)}><option value="all">All sessions</option><option value="pending">Pending</option><option value="done">Completed</option></select></div>{!result?<p className="empty">Your first study plan is waiting to be brewed.</p>:<><p>Planned remaining coverage: {result.summary.coverage_percent}% · Revision: {fmt(result.summary.revision_minutes)}</p>{!!result.unscheduled_topics.length&&<div className="warning"><b>Unscheduled workload</b>{result.unscheduled_topics.map(t=><div key={t.topic_id}>{t.topic} — {fmt(t.remaining_minutes)}</div>)}</div>}{!visible.length&&<p>No matching sessions.</p>}{Object.entries(groups).map(([day,items])=><div className="day" key={day}><h3>{new Date(day+"T00:00:00").toLocaleDateString(undefined,{weekday:"long",month:"short",day:"numeric"})}</h3>{items.map(s=><div className="session" key={s.session_id}><div><small className="kicker">{s.type==="revision"?"REFRESHER":"STUDY SESSION"}</small><b>{s.topic}</b><small>{s.subject} · {s.difficulty} · {s.minutes} min</small></div><label>Minutes done<input disabled={!!busy} type="number" min="0" max={s.minutes} value={logs[s.session_id]||0} onChange={e=>setLogs({...logs,[s.session_id]:Math.max(0,Math.min(s.minutes,Math.floor(Number(e.target.value)||0)))})}/></label><button disabled={!!busy} className="outline" onClick={()=>setLogs({...logs,[s.session_id]:logs[s.session_id]===s.minutes?0:s.minutes})}>{logs[s.session_id]===s.minutes?"Undo":"Complete"}</button></div>)}</div>)}</>}</section>
+ <section className="paper" id="journal"><span className="kicker">03 / STUDY JOURNAL</span><h2>Small wins add up.</h2>{history.length?history.map(s=><p key={s.session_id}>{s.date} · {s.topic} · {s.actual} min</p>):<p>Logged sessions from previous schedules appear here after rescheduling.</p>}</section><footer>StudyBrew · Made for focused study · Progress saved on this device</footer></main></div>
 }
-
-export default App;
