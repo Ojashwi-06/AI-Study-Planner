@@ -6,6 +6,10 @@ from uuid import uuid4
 DIFFICULTY_MINUTES = {"easy": 120, "medium": 180, "hard": 240}
 
 
+def topic_minutes(topic):
+    return topic.get("estimated_minutes") or DIFFICULTY_MINUTES[topic["difficulty"]]
+
+
 def generate_ai_plan(topics, exam_date, daily_hours, *, start_date=None):
     today = start_date or date.today()
     days = (exam_date - today).days
@@ -18,8 +22,8 @@ def generate_ai_plan(topics, exam_date, daily_hours, *, start_date=None):
     daily = int(daily_hours * 60)
     capacity = days * daily
     topics = [dict(t, topic_id=t.get("topic_id") or uuid4().hex) for t in topics]
-    ordered = sorted(topics, key=lambda t: -DIFFICULTY_MINUTES[t["difficulty"]])
-    queue = deque(dict(t, remaining=DIFFICULTY_MINUTES[t["difficulty"]] - t.get("completed_minutes", 0)) for t in ordered)
+    ordered = sorted(topics, key=lambda t: (-{"high": 3, "medium": 2, "low": 1}[t.get("priority", "medium")], -DIFFICULTY_MINUTES[t["difficulty"]]))
+    queue = deque(dict(t, remaining=topic_minutes(t) - t.get("completed_minutes", 0)) for t in ordered)
     completed = [t for t in queue if not t["remaining"]]
     queue = deque(t for t in queue if t["remaining"])
     required = sum(t["remaining"] for t in queue)
