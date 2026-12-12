@@ -1,6 +1,7 @@
 from collections import deque
 from datetime import date, timedelta
 from math import isfinite
+from uuid import uuid4
 
 DIFFICULTY_MINUTES = {"easy": 120, "medium": 180, "hard": 240}
 
@@ -16,16 +17,18 @@ def generate_ai_plan(topics, exam_date, daily_hours, *, start_date=None):
         raise ValueError("No study topics were detected.")
     daily = int(daily_hours * 60)
     capacity = days * daily
+    topics = [dict(t, topic_id=t.get("topic_id") or uuid4().hex) for t in topics]
     ordered = sorted(topics, key=lambda t: -DIFFICULTY_MINUTES[t["difficulty"]])
-    queue = deque(dict(t, remaining=DIFFICULTY_MINUTES[t["difficulty"]]) for t in ordered)
+    queue = deque(dict(t, remaining=DIFFICULTY_MINUTES[t["difficulty"]] - t.get("completed_minutes", 0)) for t in ordered)
+    completed = [t for t in queue if not t["remaining"]]
+    queue = deque(t for t in queue if t["remaining"])
     required = sum(t["remaining"] for t in queue)
     revision_budget = min(capacity // 5, max(0, capacity - required))
     plan = []
-    completed = []
     studied = revised = revision_index = 0
 
     def session(day, topic, minutes, kind):
-        plan.append({"date": day.isoformat(), "subject": topic["subject"],
+        plan.append({"session_id": uuid4().hex, "topic_id": topic["topic_id"], "date": day.isoformat(), "subject": topic["subject"],
                      "topic": topic["topic"], "difficulty": topic["difficulty"],
                      "minutes": minutes, "hours": round(minutes / 60, 2), "type": kind})
 
@@ -49,14 +52,14 @@ def generate_ai_plan(topics, exam_date, daily_hours, *, start_date=None):
             remaining -= used
             revision_index += 1
 
-    return {"plan": plan, "summary": {
+    return {"topics": topics, "plan": plan, "summary": {
         "available_minutes": capacity, "required_study_minutes": required,
         "scheduled_study_minutes": studied, "revision_minutes": revised,
         "unscheduled_minutes": required - studied,
-        "coverage_percent": round(100 * studied / required, 1),
+        "coverage_percent": round(100 * studied / required, 1) if required else 100.0,
         "fully_scheduled_topics": len(completed), "total_topics": len(topics),
         "unused_minutes": capacity - studied - revised},
         "unscheduled_topics": [
-            {"subject": t["subject"], "topic": t["topic"],
+            {"topic_id": t["topic_id"], "subject": t["subject"], "topic": t["topic"],
              "difficulty": t["difficulty"], "remaining_minutes": t["remaining"]}
             for t in queue]}
