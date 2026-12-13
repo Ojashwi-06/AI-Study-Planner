@@ -1,180 +1,166 @@
-import React, { useState, useEffect } from "react";
+import React, {useState,useEffect,useCallback} from "react";
 import "./App.css";
+const API=(process.env.REACT_APP_API_URL||"http://127.0.0.1:8000").replace(/\/$/,"");
+const KEY="studybrew-v2", weights={easy:120,medium:180,hard:240};
+const topicMinutes=t=>t.estimated_minutes||weights[t.difficulty];
+const today=()=>{const d=new Date();return [d.getFullYear(),String(d.getMonth()+1).padStart(2,"0"),String(d.getDate()).padStart(2,"0")].join("-")};
+const fmt=n=>Math.floor(n/60)+"h "+n%60+"m";
+function load(){try{return JSON.parse(localStorage.getItem(KEY))||{}}catch{return {}}}
+async function post(path,body){const json=!(body instanceof FormData);const r=await fetch(API+path,{method:"POST",body:json?JSON.stringify(body):body,...(json?{headers:{"Content-Type":"application/json"}}:{})});const d=await r.json();if(!r.ok)throw Error(typeof d.detail==="string"?d.detail:"Check your inputs.");return d}
 
-function App() {
-  const [file, setFile] = useState(null);
-  const [examDate, setExamDate] = useState("");
-  const [dailyHours, setDailyHours] = useState("");
-  const [plan, setPlan] = useState(null);
-  const [progress, setProgress] = useState(0);
-  const [selectedDay, setSelectedDay] = useState(null);
-
-  // Calculate progress when plan changes
-  useEffect(() => {
-    if (plan && plan.length > 0) {
-      const completedDays = plan.filter(p => p.completed).length;
-      const totalDays = plan.length;
-      setProgress(Math.round((completedDays / totalDays) * 100));
-    }
-  }, [plan]);
-
-  const submitForm = async (e) => {
-    e.preventDefault();
-
-    const formData = new FormData();
-    formData.append("file", file);
-    formData.append("exam_date", examDate);
-    formData.append("daily_hours", dailyHours);
-
-    try {
-      const res = await fetch("http://127.0.0.1:8000/generate-ai-plan", {
-        method: "POST",
-        body: formData,
-      });
-
-      const data = await res.json();
-      // Add completed property to each plan item
-      const planWithCompletion = data.plan.map(item => ({
-        ...item,
-        completed: false
-      }));
-      setPlan(planWithCompletion);
-    } catch (err) {
-      alert("Backend not running");
-    }
-  };
-
-  const toggleDayCompletion = (index) => {
-    const updatedPlan = [...plan];
-    updatedPlan[index].completed = !updatedPlan[index].completed;
-    setPlan(updatedPlan);
-  };
-
-  const getDayOfWeek = (dateString) => {
-    const days = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-    const date = new Date(dateString);
-    return days[date.getDay()];
-  };
-
-  return (
-    <div className="app-overlay">
-      <div className="app-shell">
-        <div className="app-title">📚 AI Study Planner</div>
-
-        <form className="glass-form" onSubmit={submitForm}>
-          <div className="form-block full">
-            <label>📄 Syllabus PDF</label>
-            <input type="file" accept=".pdf" onChange={(e) => setFile(e.target.files[0])} required />
-          </div>
-
-          <div className="form-row">
-            <div className="form-block">
-              <label>📅 Exam Date</label>
-              <input type="date" value={examDate} onChange={(e) => setExamDate(e.target.value)} required />
-            </div>
-
-            <div className="form-block">
-              <label>⏱️ Study Hours / Day</label>
-              <input
-                type="number"
-                step="0.5"
-                min="1"
-                max="12"
-                value={dailyHours}
-                onChange={(e) => setDailyHours(e.target.value)}
-                required
-              />
-            </div>
-          </div>
-
-          <button className="submit-btn">✨ Generate Study Plan</button>
-        </form>
-
-        {/* Progress Bar */}
-        {plan && (
-          <div className="progress-section">
-            <div className="progress-header">
-              <span>📊 Study Progress</span>
-              <span className="progress-percent">{progress}%</span>
-            </div>
-            <div className="progress-bar">
-              <div 
-                className="progress-fill" 
-                style={{ width: `${progress}%` }}
-              ></div>
-            </div>
-            <div className="progress-stats">
-              <span>📅 {plan.length} days total</span>
-              <span>✅ {plan.filter(p => p.completed).length} days completed</span>
-            </div>
-          </div>
-        )}
-
-        {/* Calendar View */}
-        {plan && (
-          <div className="calendar-section">
-            <div className="calendar-title">🗓️ Study Calendar</div>
-            
-            {/* Calendar Grid */}
-            <div className="calendar-grid">
-              {plan.map((p, i) => (
-                <div 
-                  className={`calendar-day ${p.completed ? 'completed' : ''} ${selectedDay === i ? 'selected' : ''}`}
-                  key={i}
-                  onClick={() => setSelectedDay(i)}
-                >
-                  <div className="day-header">
-                    <span className="day-date">{p.date.split('-')[2]}</span>
-                    <span className="day-name">{getDayOfWeek(p.date)}</span>
-                  </div>
-                  <div className="day-content">
-                    <div className="day-topic">{p.topic}</div>
-                    <div className="day-hours">⏱️ {p.hours} hrs</div>
-                  </div>
-                  <button 
-                    className={`complete-btn ${p.completed ? 'completed' : ''}`}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      toggleDayCompletion(i);
-                    }}
-                  >
-                    {p.completed ? '✓ Completed' : 'Mark Complete'}
-                  </button>
-                </div>
-              ))}
-            </div>
-
-            {/* Selected Day Details */}
-            {selectedDay !== null && plan[selectedDay] && (
-              <div className="day-detail-card">
-                <div className="detail-header">
-                  <h3>📖 Day {selectedDay + 1} Details</h3>
-                  <button className="close-btn" onClick={() => setSelectedDay(null)}>×</button>
-                </div>
-                <div className="detail-content">
-                  <div className="detail-item">
-                    <strong>Date:</strong> {plan[selectedDay].date}
-                  </div>
-                  <div className="detail-item">
-                    <strong>Topic:</strong> {plan[selectedDay].topic}
-                  </div>
-                  <div className="detail-item">
-                    <strong>Study Hours:</strong> {plan[selectedDay].hours} hours
-                  </div>
-                  <div className="detail-item">
-                    <strong>Status:</strong> 
-                    <span className={`status ${plan[selectedDay].completed ? 'completed' : 'pending'}`}>
-                      {plan[selectedDay].completed ? '✓ Completed' : '⏳ Pending'}
-                    </span>
-                  </div>
-                </div>
-              </div>
-            )}
-          </div>
-        )}
-      </div>
-    </div>
-  );
+function BrewTimer({sessions,logs,onLog}){
+ const [mode,setMode]=useState("focus"),[seconds,setSeconds]=useState(1500),[end,setEnd]=useState(null),[selected,setSelected]=useState(""),[credited,setCredited]=useState(false),[duration,setDuration]=useState(1500);
+ const target=sessions.find(s=>s.session_id===selected);
+ const pending=sessions.filter(s=>s.type==="study"&&(logs[s.session_id]||0)<s.minutes);
+ useEffect(()=>{if(!end)return;const tick=()=>{const left=Math.max(0,Math.ceil((end-Date.now())/1000));setSeconds(left);if(!left)setEnd(null)};tick();const id=setInterval(tick,250);return()=>clearInterval(id)},[end]);
+ function choose(m,id=selected){setMode(m);setEnd(null);setCredited(false);const s=sessions.find(x=>x.session_id===id);const length=m==="break"?300:s?Math.min(1500,Math.max(0,s.minutes-(logs[id]||0))*60):1500;setDuration(length);setSeconds(length)}
+ function credit(){if(credited||seconds!==0||mode!=="focus"||!target)return;onLog(target.session_id,Math.floor(duration/60));setCredited(true)}
+ return <section className="paper timer" id="timer"><span className="kicker">FOCUS CORNER</span><h2>Brew Timer</h2><label>Study session<select value={selected} disabled={!!end||(seconds!==duration&&!credited)} onChange={e=>{setSelected(e.target.value);choose("focus",e.target.value)}}><option value="">Independent focus</option>{pending.map(s=><option key={s.session_id} value={s.session_id}>{s.date} · {s.topic} ({s.minutes-(logs[s.session_id]||0)} min left)</option>)}{target&&!pending.some(s=>s.session_id===selected)&&<option value={selected}>{target.topic} (completed)</option>}</select></label><div className="actions"><button className={mode==="focus"?"":"outline"} onClick={()=>choose("focus")}>Focus (up to 25 min)</button><button className={mode==="break"?"":"outline"} onClick={()=>choose("break")}>5 min break</button></div><div className="clock-ring" style={{"--elapsed":duration?((duration-seconds)/duration*360)+"deg":"0deg"}}><div className="clock" role="timer">{String(Math.floor(seconds/60)).padStart(2,"0")}:{String(seconds%60).padStart(2,"0")}</div></div><div className="actions"><button disabled={!seconds} onClick={()=>{if(end){setSeconds(Math.max(0,Math.ceil((end-Date.now())/1000)));setEnd(null)}else setEnd(Date.now()+seconds*1000)}}>{end?"Pause":"Start"}</button><button className="outline" onClick={()=>choose(mode)}>Reset</button>{seconds===0&&mode==="focus"&&target&&!credited&&duration>0&&<button onClick={credit}>Log focus time</button>}</div><p role="status">{credited?"Focus time saved.":seconds===0?"Session finished.":end?"Time to focus.":"Ready when you are."}</p></section>
+}
+function Calendar({sessions,logs,events=[]}){
+ const [month,setMonth]=useState(()=>new Date(new Date().getFullYear(),new Date().getMonth(),1)),[selected,setSelected]=useState(today());
+ const y=month.getFullYear(),m=month.getMonth(),first=(month.getDay()+6)%7,count=new Date(y,m+1,0).getDate();
+ const key=d=>[y,String(m+1).padStart(2,"0"),String(d).padStart(2,"0")].join("-");
+ const items=sessions.filter(s=>s.date===selected), deadlines=events.filter(e=>e.date===selected);
+ const total=items.reduce((n,s)=>n+s.minutes,0),done=items.reduce((n,s)=>n+(logs[s.session_id]||0),0);
+ function goToday(){const d=new Date();setMonth(new Date(d.getFullYear(),d.getMonth(),1));setSelected(today())}
+ return <section className="paper calendar" id="calendar"><span className="kicker">MONTHLY NOTEBOOK</span><div className="line"><h2>{month.toLocaleDateString(undefined,{month:"long",year:"numeric"})}</h2><div className="actions"><button className="outline" onClick={goToday}>Today</button><button className="outline" aria-label="Previous month" onClick={()=>setMonth(new Date(y,m-1,1))}>‹</button><button className="outline" aria-label="Next month" onClick={()=>setMonth(new Date(y,m+1,1))}>›</button></div></div><div className="monthgrid">{["Mon","Tue","Wed","Thu","Fri","Sat","Sun"].map(d=><small key={d}>{d}</small>)}{Array.from({length:first},(_,i)=><span key={"blank"+i}/>)}{Array.from({length:count},(_,i)=>{const d=i+1,k=key(d),ss=sessions.filter(s=>s.date===k),ee=events.filter(e=>e.date===k),complete=ss.length>0&&ss.every(s=>(logs[s.session_id]||0)===s.minutes);return <button key={k} aria-pressed={selected===k} aria-label={k+", "+ss.length+" sessions, "+ee.length+" deadlines"} className={"calday "+(selected===k?"chosen ":"")+(k===today()?"current ":"")} onClick={()=>setSelected(k)}>{d}{ss.length>0&&<span className={complete?"finished":"planned"}>{complete?"✓":ss.length}</span>}{ee.length>0&&<span className="deadline-dot" title="Exam or submission">!</span>}</button>})}</div><p><small>Number = sessions · ✓ = finished · ! = deadline</small></p><h3 className="calendar-detail">{selected===today()?"Today's agenda":selected}</h3><p>{fmt(done)} logged / {fmt(total)} planned</p>{deadlines.map(e=><p key={e.id}><b>{e.kind}:</b> {e.title}</p>)}{items.map(s=><p key={s.session_id}>{s.topic} · {logs[s.session_id]||0}/{s.minutes} min · {s.type==="task"?"Academic task":(logs[s.session_id]||0)===s.minutes?"Completed":s.type}</p>)}{!items.length&&!deadlines.length&&<p>No sessions or deadlines for this day.</p>}</section>
 }
 
-export default App;
+function NavIcon({name}){
+ const paths={desk:"M3 10l9-7 9 7v10H3z M9 20v-7h6v7",subjects:"M4 4h7v16H4z M13 4h7v16h-7z",tasks:"M8 5h12 M8 12h12 M8 19h12 M3 5h1 M3 12h1 M3 19h1",calendar:"M3 5h18v16H3z M3 10h18 M7 3v4 M17 3v4",focus:"M12 7v6l4 2 M9 2h6 M12 4a9 9 0 1 0 0 18a9 9 0 0 0 0-18",insights:"M4 20V11h3v9 M10 20V4h3v16 M16 20v-6h3v6",settings:"M12 3v3 M12 18v3 M3 12h3 M18 12h3 M6 6l2 2 M16 16l2 2 M6 18l2-2 M16 8l2-2 M12 7a5 5 0 1 0 0 10a5 5 0 0 0 0-10"};
+ return <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={paths[name]}/></svg>
+}
+function SubjectWorkspace({saved,onSave,theme,setTheme,subjectControls,weekly,setWeekly,combinedSessions,combinedLogs,unified,events,page,setPage,activeName}){
+ const [topics,setTopics]=useState(saved.topics||[]),[date,setDate]=useState(saved.date||""),[hours,setHours]=useState(saved.hours||3),[result,setResult]=useState(saved.result||null),[logs,setLogs]=useState(saved.logs||{}),[history,setHistory]=useState(saved.history||[]),[file,setFile]=useState(null),[busy,setBusy]=useState(""),[error,setError]=useState(""),[filter,setFilter]=useState("all");
+ useEffect(()=>{onSave({topics,date,hours,result,logs,history})},[onSave,topics,date,hours,result,logs,history]);
+ useEffect(()=>{window.scrollTo(0,0)},[page]);
+ const sessions=result?.plan||[];
+ const progress=(result?.topics||[]).map(t=>({...t,completed_minutes:Math.min(topicMinutes(t),(t.completed_minutes||0)+sessions.filter(s=>s.topic_id===t.topic_id&&s.type==="study").reduce((n,s)=>n+(logs[s.session_id]||0),0))}));
+ const total=progress.reduce((n,t)=>n+topicMinutes(t),0),done=progress.reduce((n,t)=>n+t.completed_minutes,0),pct=total?Math.round(done/total*100):0;
+ const missed=sessions.filter(s=>s.date<today()&&(logs[s.session_id]||0)<s.minutes).length;
+ async function run(label,fn){setBusy(label);setError("");try{await fn()}catch(e){setError(e.message||"Request failed")}finally{setBusy("")}}
+ function extract(){if(!file)return setError("Choose a PDF first.");if(file.size>10485760)return setError("PDF must be at most 10 MB.");if(result&&!window.confirm("Replace your current plan and progress?"))return;run("Reading syllabus…",async()=>{const b=new FormData();b.append("file",file);const d=await post("/extract-topics",b);setTopics(d.topics);setResult(null);setLogs({});setHistory([])})}
+ function generate(adaptive){if(!date||date<=today()||(!weekly&&(!Number.isFinite(Number(hours))||Number(hours)<1||Number(hours)>12)))return setError("Choose a future exam date and 1–12 study hours.");if(!adaptive&&(!topics.length||topics.some(t=>!t.topic.trim()||!t.subject.trim())))return setError("Enter valid topics and modules.");if(!adaptive&&topics.some(t=>t.estimated_minutes!=null&&(!Number.isInteger(t.estimated_minutes)||t.estimated_minutes<15||t.estimated_minutes>1440)))return setError("Topic durations must be whole minutes between 15 and 1440.");run("Brewing your plan…",async()=>{const d=await post(adaptive?"/reschedule-plan":"/generate-custom-plan",{topics:adaptive?progress:topics,exam_date:date,daily_hours:weekly?3:Number(hours),weekly_minutes:weekly});setHistory(adaptive?[...history,...sessions.filter(s=>logs[s.session_id]>0).map(s=>({...s,actual:logs[s.session_id]}))]:[]);setResult(d);setLogs({});setFilter("all")})}
+ function edit(i,k,v){setTopics(old=>old.map((t,j)=>i===j?{...t,[k]:v}:t))}
+ const visible=sessions.filter(s=>filter==="all"||(filter==="done"?(logs[s.session_id]||0)===s.minutes:(logs[s.session_id]||0)<s.minutes));
+ const groups=visible.reduce((a,s)=>{(a[s.date]||=[]).push(s);return a},{});
+ return <div className={"brew "+theme}><header className="top"><a className="brand" href="#desk" onClick={e=>{e.preventDefault();setPage("desk")}}><svg viewBox="0 0 48 48" width="42" height="42" fill="none" stroke="currentColor" strokeWidth="2"><path d="M9 20h25v9a12.5 12.5 0 0 1-25 0zM34 22h4a5 5 0 0 1 0 10h-4M5 43h37M17 15c-5-5 5-6 0-12M26 15c-5-5 5-6 0-12"/></svg><span>StudyBrew<small>THE STUDY CAFÉ</small></span></a><nav aria-label="Workspace">{[["desk","Study desk","⌂"],["subjects","My subjects","▤"],["tasks","Assignments","☷"],["calendar","Calendar","▦"],["focus","Focus room","◷"],["insights","Study insights","▥"],["settings","Settings","⚙"]].map(([id,label])=><button key={id} className={page===id?"navitem active":"navitem"} aria-current={page===id?"page":undefined} onClick={()=>setPage(id)}><NavIcon name={id}/>{label}</button>)}</nav><button className="outline" onClick={()=>setTheme(theme==="morning"?"midnight":"morning")}>{theme==="morning"?"☾ Midnight Brew":"☀ Morning Brew"}</button></header>
+ <main id="desk" data-page={page}><div className="workspace-heading"><span className="kicker">{new Date().toLocaleDateString(undefined,{weekday:"long",month:"long",day:"numeric"})}</span><h1>{({desk:"Your study desk",subjects:"My subjects",tasks:"Assignments",calendar:"Calendar",focus:"Focus room",insights:"Study insights",settings:"Settings"})[page]}</h1><p>Current subject: {activeName}</p></div><section className="hero"><div><span className="kicker">A LITTLE PROGRESS EVERY DAY</span><h1>Make today count.</h1><p>{combinedSessions.filter(s=>s.date===today()&&(combinedLogs[s.session_id]||0)<s.minutes).length} sessions remaining today.</p><button onClick={()=>setPage("subjects")}>Open your notebook →</button></div><svg className="cup" viewBox="0 0 240 180" fill="none" stroke="currentColor" strokeWidth="2"><ellipse cx="112" cy="151" rx="91" ry="13"/><path d="M48 67h126v36a63 45 0 0 1-126 0zM174 78h18a20 20 0 0 1 0 40h-22M84 53c-24-20 25-22 0-43M116 53c-24-20 25-22 0-43M148 53c-24-20 25-22 0-43"/><ellipse cx="111" cy="67" rx="63" ry="10"/><path d="M12 130l44-12 36 15-44 14zM12 130v9l36 15 44-14v-7M48 147v7M155 155l55-18 4 5-55 18z"/><path d="M84 53c-24-20 25-22 0-43" className="steam"/></svg></section>
+ {subjectControls(!!busy)}<section className="paper daily-desk"><div className="line"><h2>Today’s agenda</h2><button className="outline" onClick={()=>setPage("calendar")}>View calendar</button></div>{combinedSessions.filter(s=>s.date===today()).map(s=><div className="agenda-row" key={s.session_id}><div><b>{s.topic}</b><small>{s.type==="task"?"Academic task":"Study session"} · {fmt(s.minutes)}</small></div><span>{(combinedLogs[s.session_id]||0)>=s.minutes?"Done":fmt(s.minutes-(combinedLogs[s.session_id]||0))+" left"}</span></div>)}{!combinedSessions.some(s=>s.date===today())&&<p>No sessions planned today. Generate a plan from My subjects.</p>}<h3>Upcoming deadlines</h3>{events.filter(e=>e.date>=today()).sort((a,b)=>a.date.localeCompare(b.date)).slice(0,5).map(e=><div className="agenda-row" key={e.id}><div><b>{e.title}</b><small>{e.kind}</small></div><span>{e.date}</span></div>)}{!events.some(e=>e.date>=today())&&<p>No upcoming deadlines.</p>}</section><section className="receipt"><div><small>SYLLABUS PROGRESS</small><strong>{pct}%</strong><progress value={pct} max="100"/></div><div><small>STUDY TIME</small><strong>{fmt(done)}</strong><span>of {fmt(total)} estimated</span></div><div><small>EXAM COUNTDOWN</small><strong>{date?Math.max(0,Math.round((Date.parse(date)-Date.parse(today()))/86400000)):"—"}</strong><span>days remaining</span></div><div><small>MISSED SESSIONS</small><strong>{missed}</strong><span>ready to reschedule</span></div></section>
+ {date&&total>0&&total-done>availableMinutes(date,hours,weekly)&&<p className="warning" role="status">Your remaining workload exceeds your available study time. Adjust your daily hours, exam date or syllabus priorities.</p>}<div className="focusgrid"><BrewTimer sessions={sessions} logs={logs} onLog={(id,minutes)=>setLogs(old=>({...old,[id]:Math.min(sessions.find(s=>s.session_id===id)?.minutes||0,(old[id]||0)+minutes)}))}/><Calendar sessions={combinedSessions} logs={combinedLogs} events={events}/></div>{error&&<p className="warning" role="alert">{error}</p>}
+ <section className="paper" id="notebook"><span className="kicker">01 / COURSE NOTEBOOK</span><h2>What's on the syllabus?</h2><fieldset disabled={!!busy}><div className="formgrid"><label>Syllabus PDF<input type="file" accept=".pdf,application/pdf" onChange={e=>setFile(e.target.files[0])}/></label><button onClick={extract}>Extract topics</button><label>Exam date<input type="date" value={date} onChange={e=>setDate(e.target.value)}/></label><label>Hours per day<input disabled={!!weekly} type="number" min="1" max="12" step=".5" value={hours} onChange={e=>setHours(e.target.value)}/></label></div><label><input type="checkbox" checked={!!weekly} onChange={e=>setWeekly(e.target.checked?Array(7).fill(180):null)}/> Use weekly availability</label>{weekly&&<div className="formgrid">{["Monday","Tuesday","Wednesday","Thursday","Friday","Saturday","Sunday"].map((day,i)=><label key={day}>{day} (minutes)<input type="number" min="0" max="720" step="15" value={weekly[i]} onChange={e=>setWeekly(weekly.map((v,j)=>i===j?Math.max(0,Math.min(720,Math.floor(Number(e.target.value)||0))):v))}/></label>)}<p>Weekly capacity: {fmt(weekly.reduce((a,b)=>a+b,0))}</p></div>}
+ {!result?<><div className="line"><h3>Review topics ({topics.length})</h3><button className="outline" onClick={()=>setTopics([...topics,{subject:"General",topic:"",difficulty:"medium"}])}>+ Add topic</button></div>{topics.map((t,i)=><div className="topic" key={i}><input aria-label="Module" value={t.subject} onChange={e=>edit(i,"subject",e.target.value)}/><input aria-label="Topic" placeholder="Topic name" value={t.topic} onChange={e=>edit(i,"topic",e.target.value)}/><select aria-label="Difficulty" value={t.difficulty} onChange={e=>edit(i,"difficulty",e.target.value)}>{Object.keys(weights).map(k=><option key={k}>{k}</option>)}</select><label>Minutes<input aria-label="Estimated minutes" type="number" min="15" max="1440" step="15" value={t.estimated_minutes??weights[t.difficulty]} onChange={e=>edit(i,"estimated_minutes",e.target.value===""?null:Number(e.target.value))}/></label><label>Priority<select value={t.priority||"medium"} onChange={e=>edit(i,"priority",e.target.value)}><option value="high">High</option><option value="medium">Medium</option><option value="low">Low</option></select></label><button className="outline" onClick={()=>setTopics(topics.filter((_,j)=>j!==i))}>Remove</button></div>)}<button disabled={unified||!topics.length} onClick={()=>generate(false)}>Brew my study plan</button></>:<div className="actions"><button disabled={unified} onClick={()=>generate(true)}>Reschedule remaining work</button><button className="outline" onClick={()=>{if(window.confirm("Discard schedule and progress?")){setResult(null);setLogs({});setHistory([])}}}>Edit topics / start over</button></div>}</fieldset>{busy&&<p role="status">{busy}</p>}</section>
+ <section className="paper" id="schedule"><span className="kicker">02 / TODAY'S BREW</span><div className="line"><h2>Study schedule</h2><select aria-label="Filter sessions" value={filter} onChange={e=>setFilter(e.target.value)}><option value="all">All sessions</option><option value="pending">Pending</option><option value="done">Completed</option></select></div>{!result?<p className="empty">Your first study plan is waiting to be brewed.</p>:<><p>Planned remaining coverage: {result.summary.coverage_percent}% · Revision: {fmt(result.summary.revision_minutes)}</p>{!!result.unscheduled_topics.length&&<div className="warning"><b>Unscheduled workload</b>{result.unscheduled_topics.map(t=><div key={t.topic_id}>{t.topic} — {fmt(t.remaining_minutes)}</div>)}</div>}{!visible.length&&<p>No matching sessions.</p>}{Object.entries(groups).map(([day,items])=><div className="day" key={day}><h3>{new Date(day+"T00:00:00").toLocaleDateString(undefined,{weekday:"long",month:"short",day:"numeric"})}</h3>{items.map(s=><div className="session" key={s.session_id}><div><small className="kicker">{s.type==="revision"?"REFRESHER":"STUDY SESSION"}</small><b>{s.topic}</b><small>{s.subject} · {s.difficulty} · {s.minutes} min</small></div><label>Minutes done<input disabled={!!busy} type="number" min="0" max={s.minutes} value={logs[s.session_id]||0} onChange={e=>setLogs({...logs,[s.session_id]:Math.max(0,Math.min(s.minutes,Math.floor(Number(e.target.value)||0)))})}/></label><button disabled={!!busy} className="outline" onClick={()=>setLogs({...logs,[s.session_id]:logs[s.session_id]===s.minutes?0:s.minutes})}>{logs[s.session_id]===s.minutes?"Undo":"Complete"}</button></div>)}</div>)}</>}</section>
+ <section className="paper" id="journal"><span className="kicker">03 / STUDY JOURNAL</span><h2>Small wins add up.</h2>{history.length?history.map(s=><p key={s.session_id}>{s.date} · {s.topic} · {s.actual} min</p>):<p>Logged sessions from previous schedules appear here after rescheduling.</p>}</section><footer>StudyBrew · Made for focused study · Progress saved on this device</footer></main></div>
+}
+
+
+function AcademicTasks({tasks,subjects,onChange,disabled}){
+ const blank={title:"",subjectId:subjects[0].id,kind:"Assignment",deadline:"",minutes:60,priority:"medium"};
+ const [draft,setDraft]=useState(blank),[editing,setEditing]=useState(null);
+ function field(k,v){setDraft(old=>({...old,[k]:v}))}
+ function submit(e){e.preventDefault();if(!draft.title.trim()||!draft.deadline||!subjects.some(s=>s.id===draft.subjectId)||!Number.isInteger(Number(draft.minutes))||Number(draft.minutes)<15||Number(draft.minutes)>1440)return;
+ const item={...draft,title:draft.title.trim(),minutes:Number(draft.minutes),id:editing||crypto.randomUUID(),done:draft.done||false};
+ onChange(editing?tasks.map(t=>t.id===editing?item:t):[...tasks,item]);setEditing(null);setDraft(blank)}
+ return <section className="paper" id="tasks"><span className="kicker">ACADEMIC DEADLINES</span><h2>Assignments &amp; tasks</h2><form onSubmit={submit}><fieldset disabled={disabled}><div className="formgrid"><label>Title<input required maxLength={200} value={draft.title} onChange={e=>field("title",e.target.value)}/></label><label>Subject<select value={draft.subjectId} onChange={e=>field("subjectId",e.target.value)}>{subjects.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select></label><label>Type<select value={draft.kind} onChange={e=>field("kind",e.target.value)}>{["Assignment","Lab report","Quiz","Project","Other"].map(k=><option key={k}>{k}</option>)}</select></label><label>Deadline<input required type="date" value={draft.deadline} onChange={e=>field("deadline",e.target.value)}/></label><label>Estimated minutes<input required type="number" min="15" max="1440" value={draft.minutes} onChange={e=>field("minutes",e.target.value)}/></label><label>Priority<select value={draft.priority} onChange={e=>field("priority",e.target.value)}>{["low","medium","high"].map(k=><option key={k}>{k}</option>)}</select></label></div><button type="submit">{editing?"Save changes":"Add task"}</button>{editing&&<button type="button" className="outline" onClick={()=>{setEditing(null);setDraft(blank)}}>Cancel</button>}</fieldset></form><p>{tasks.filter(t=>!t.done).length} pending · {tasks.filter(t=>!t.done&&t.deadline<today()).length} overdue</p>{[...tasks].sort((a,b)=>a.deadline.localeCompare(b.deadline)).map(t=><div className="session" key={t.id}><div><b>{t.title}</b><small>{subjects.find(s=>s.id===t.subjectId)?.name||"Deleted subject"} · {t.kind} · {t.deadline} · {fmt(t.minutes)} · {t.done?"Completed":t.deadline<today()?"Overdue":t.priority}</small></div><button disabled={disabled} className="outline" onClick={()=>onChange(tasks.map(x=>x.id===t.id?{...x,done:!x.done}:x))}>{t.done?"Undo":"Complete"}</button><button disabled={disabled} className="outline" onClick={()=>{setEditing(t.id);setDraft(t)}}>Edit</button><button disabled={disabled} className="outline" onClick={()=>{if(window.confirm("Delete task?"))onChange(tasks.filter(x=>x.id!==t.id))}}>Delete</button></div>)}</section>
+}
+
+
+function StudyAnalytics({subjects,tasks}){
+ const rows=subjects.map(s=>{
+  const d=s.data, sessions=d.result?.plan||[], logs=d.logs||{};
+  const topics=d.result?.topics||d.topics||[];
+  const total=topics.reduce((n,t)=>n+topicMinutes(t),0);
+  const done=topics.reduce((n,t)=>n+Math.min(topicMinutes(t),(t.completed_minutes||0)+sessions.filter(x=>x.type==="study"&&x.topic_id===t.topic_id).reduce((a,x)=>a+(logs[x.session_id]||0),0)),0);
+  const missed=sessions.filter(x=>x.date<today()&&(logs[x.session_id]||0)<x.minutes).length;
+  return {id:s.id,name:s.name,total,done,missed,date:d.date};
+ });
+ const total=rows.reduce((n,r)=>n+r.total,0),done=rows.reduce((n,r)=>n+r.done,0);
+ const pct=(a,b)=>b?Math.round(a/b*100):0;
+ const missed=rows.reduce((n,r)=>n+r.missed,0);
+ const logged=subjects.reduce((n,s)=>n+(s.data.history||[]).reduce((a,x)=>a+(x.actual||0),0)+(s.data.result?.plan||[]).reduce((a,x)=>a+(s.data.logs?.[x.session_id]||0),0),0);
+ return <section className="paper" id="analytics"><span className="kicker">STUDY INSIGHTS</span><h2>Your academic progress</h2><div className="receipt"><div><small>SYLLABUS COVERAGE</small><strong>{pct(done,total)}%</strong><span>By estimated study minutes</span></div><div><small>LOGGED STUDY TIME</small><strong>{fmt(logged)}</strong></div><div><small>MISSED SESSIONS</small><strong>{missed}</strong></div><div><small>TASKS COMPLETED</small><strong>{tasks.filter(t=>t.done).length}/{tasks.length}</strong></div></div><h3>Subject breakdown</h3>{rows.map(r=><div key={r.id} className="day"><div className="line"><b>{r.name}</b><span>{pct(r.done,r.total)}%</span></div><progress max="100" value={pct(r.done,r.total)} aria-label={r.name+" coverage"}/><p>{fmt(r.done)} / {fmt(r.total)} · {r.missed} missed sessions · {r.date?"Exam "+r.date:"No exam date"}</p></div>)}<p>Coverage measures completed study minutes, not mastery. Logged time includes revision and archived sessions.</p></section>
+}
+
+
+function BackupControls({semester,onRestore,disabled}){
+ const [message,setMessage]=useState(""),[reading,setReading]=useState(false);
+ function exportData(){
+  const blob=new Blob([JSON.stringify({format:"studybrew",version:1,workspace:semester},null,2)],{type:"application/json"});
+  const url=URL.createObjectURL(blob),a=document.createElement("a");
+  a.href=url;a.download="studybrew-"+today()+".json";document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
+  setMessage("Backup exported.");
+ }
+ async function restore(e){
+  const file=e.target.files?.[0];e.target.value="";if(!file)return;
+  setReading(true);setMessage("");
+  try{
+   if(file.size>5*1024*1024)throw Error("Backup exceeds 5 MB.");
+   const parsed=JSON.parse(await file.text()),w=parsed.workspace;
+   const obj=v=>v!==null&&typeof v==="object"&&!Array.isArray(v);
+   const str=v=>typeof v==="string";
+   const num=v=>typeof v==="number"&&Number.isFinite(v)&&v>=0;
+   const topic=t=>obj(t)&&str(t.topic)&&str(t.subject)&&["easy","medium","hard"].includes(t.difficulty)&&(t.estimated_minutes==null||num(t.estimated_minutes));
+   const session=s=>obj(s)&&str(s.session_id)&&str(s.topic)&&str(s.date)&&num(s.minutes);
+   const list=(v,check)=>Array.isArray(v)&&v.every(check);
+   if(parsed.format!=="studybrew"||parsed.version!==1||!obj(w)||!["morning","midnight"].includes(w.theme)||!list(w.subjects,s=>obj(s)&&str(s.id)&&str(s.name)&&obj(s.data)&&(s.data.topics==null||list(s.data.topics,topic))&&(s.data.result==null||(obj(s.data.result)&&list(s.data.result.topics,topic)&&list(s.data.result.plan,session)&&obj(s.data.result.summary)&&Array.isArray(s.data.result.unscheduled_topics)))&&(s.data.logs==null||(obj(s.data.logs)&&Object.values(s.data.logs).every(num)))&&(s.data.history==null||list(s.data.history,session)))||!w.subjects.some(s=>s.id===w.active)||new Set(w.subjects.map(s=>s.id)).size!==w.subjects.length)throw Error("Invalid or unsupported StudyBrew backup.");
+   if(w.weekly!=null&&(!list(w.weekly,v=>Number.isInteger(v)&&v>=0&&v<=720)||w.weekly.length!==7))throw Error("Invalid weekly availability.");
+   if(w.tasks!=null&&!list(w.tasks,t=>obj(t)&&str(t.id)&&str(t.title)&&str(t.deadline)&&str(t.kind)&&num(t.minutes)&&typeof t.done==="boolean"&&w.subjects.some(s=>s.id===t.subjectId)))throw Error("Invalid academic tasks.");
+   if(w.taskPlan!=null&&!list(w.taskPlan,session))throw Error("Invalid task schedule.");
+   if(w.taskMissing!=null&&!list(w.taskMissing,t=>obj(t)&&str(t.topic_id)&&str(t.topic)&&num(t.remaining)))throw Error("Invalid unscheduled tasks.");
+   if(!window.confirm("Replace your current workspace with this backup? Export your current data first if needed."))return;
+   onRestore(w);setMessage("Workspace restored.");
+  }catch(err){setMessage(err.message||"Could not restore backup.")}finally{setReading(false)}
+ }
+ return <section className="paper" id="backup"><span className="kicker">YOUR DATA</span><h2>Backup &amp; restore</h2><p>Save a local copy of your workspace or transfer it to another browser. Restoring replaces the current workspace.</p><button disabled={disabled||reading} onClick={exportData}>Export JSON backup</button><label>Restore JSON backup<input type="file" accept=".json,application/json" disabled={disabled||reading} onChange={restore}/></label><p role="status">{message}</p></section>
+}
+
+function availableMinutes(date,hours,weekly){
+ const days=Math.max(0,Math.round((Date.parse(date)-Date.parse(today()))/86400000));
+ if(!weekly)return days*Number(hours)*60;
+ let total=0;const start=new Date(today()+"T00:00:00Z");
+ for(let i=0;i<Math.min(days,365);i++)total+=weekly[(start.getUTCDay()+6+i)%7];
+ return total;
+}
+const SEMESTER_KEY="studybrew-semester-v1";
+function loadSemester(){
+ try{const data=JSON.parse(localStorage.getItem(SEMESTER_KEY));if(data?.subjects?.length&&data.subjects.some(s=>s.id===data.active))return data}catch{}
+ const old=load();
+ return {theme:old.theme||"morning",active:"first",subjects:[{id:"first",name:"My first subject",data:old}]};
+}
+export default function App(){
+ const [semester,setSemester]=useState(loadSemester),[name,setName]=useState(""),[storageError,setStorageError]=useState(false),[planning,setPlanning]=useState(false),[planError,setPlanError]=useState(""),[version,setVersion]=useState(0),[page,setPage]=useState("desk");
+ const active=semester.subjects.find(s=>s.id===semester.active);
+ useEffect(()=>{try{localStorage.setItem(SEMESTER_KEY,JSON.stringify(semester));setStorageError(false)}catch{setStorageError(true)}},[semester]);
+ const save=useCallback(data=>setSemester(old=>({...old,subjects:old.subjects.map(s=>s.id===semester.active?{...s,data}:s)})),[semester.active]);
+ function add(){const title=name.trim();if(!title)return;const id=crypto.randomUUID();setSemester(old=>({...old,active:id,subjects:[...old.subjects,{id,name:title,data:{}}]}));setName("")}
+ function remove(){if(semester.subjects.length===1||!window.confirm("Delete this subject and its saved progress?"))return;setSemester(old=>{const subjects=old.subjects.filter(s=>s.id!==old.active);return {...old,subjects,tasks:(old.tasks||[]).filter(t=>t.subjectId!==old.active),active:subjects[0].id}})}
+ async function planSemester(){
+  setPlanError("");setPlanning(true);
+  try{
+   const selected=semester.subjects.filter(s=>(s.data.result?.topics||s.data.topics||[]).length);
+   const topics=selected.flatMap(s=>{
+    const d=s.data;
+    if(!d.date||d.date<=today())throw Error("Set a future exam date for "+s.name);
+    return (d.result?.topics||d.topics).map(t=>({...t,subject:s.name, module:t.module||t.subject,subject_id:s.id,exam_date:d.date,topic_id:t.topic_id||crypto.randomUUID(),completed_minutes:Math.min(topicMinutes(t),(t.completed_minutes||0)+(d.result?.plan||[]).filter(x=>x.topic_id===t.topic_id&&x.type==="study").reduce((n,x)=>n+(d.logs?.[x.session_id]||0),0))}));
+   });
+   const taskTopics=(semester.tasks||[]).filter(t=>!t.done&&t.deadline>today()).map(t=>({subject_id:"academic-tasks",subject:semester.subjects.find(s=>s.id===t.subjectId)?.name||"Academic task",topic_id:t.id,topic:t.title,difficulty:"medium",priority:t.priority,estimated_minutes:t.minutes,completed_minutes:Math.min(t.minutes,t.completedMinutes||0),exam_date:t.deadline}));
+   const weekly=semester.weekly||Array(7).fill(Math.floor(Number(active.data.hours||3)*60));
+   const result=await post("/generate-semester-plan",{topics:[...topics,...taskTopics],weekly_minutes:weekly});
+   setSemester(old=>({...old,unified:true,semesterSummary:result.summary,taskPlan:result.plan.filter(x=>x.subject_id==="academic-tasks"),taskMissing:result.unscheduled_topics.filter(x=>x.subject_id==="academic-tasks"),subjects:old.subjects.map(s=>{
+    const own=topics.filter(t=>t.subject_id===s.id);if(!own.length)return s;
+    const d=s.data,plan=result.plan.filter(x=>x.subject_id===s.id).map(x=>({...x,subject:own.find(t=>t.topic_id===x.topic_id).module,difficulty:own.find(t=>t.topic_id===x.topic_id).difficulty}));
+    const missing=result.unscheduled_topics.filter(t=>t.subject_id===s.id).map(t=>({...t,remaining_minutes:t.remaining}));
+    const required=own.reduce((n,t)=>n+topicMinutes(t)-t.completed_minutes,0),scheduled=plan.reduce((n,x)=>n+x.minutes,0);
+    return {...s,data:{...d,topics:own.map(t=>({...t,subject:t.module})),result:{topics:own.map(t=>({...t,subject:t.module})),plan,unscheduled_topics:missing,summary:{coverage_percent:required?Math.round(100*scheduled/required):100,revision_minutes:0}},logs:{},history:[...(d.history||[]),...(d.result?.plan||[]).filter(x=>d.logs?.[x.session_id]>0).map(x=>({...x,actual:d.logs[x.session_id]}))]}};
+   })}));
+   setVersion(v=>v+1);
+  }catch(e){setPlanError(e.message)}finally{setPlanning(false)}
+ }
+ const taskSessions=(semester.taskPlan||[]).filter(x=>(semester.tasks||[]).some(t=>t.id===x.topic_id&&!t.done));
+ const combinedSessions=[...semester.subjects.flatMap(s=>(s.data.result?.plan||[]).map(x=>({...x,topic:s.name+" · "+x.topic}))),...taskSessions.map(x=>({...x,topic:"Task · "+x.topic,type:"task"}))];
+ const events=[...semester.subjects.filter(s=>s.data.date).map(s=>({id:"exam-"+s.id,date:s.data.date,title:s.name,kind:"Exam"})),...(semester.tasks||[]).filter(t=>!t.done).map(t=>({id:"task-"+t.id,date:t.deadline,title:t.title,kind:t.kind}))];
+ const combinedLogs=Object.assign({},...semester.subjects.map(s=>s.data.logs||{}));
+ return <SubjectWorkspace page={page} setPage={setPage} activeName={active.name} key={active.id+":"+version} unified={semester.unified} combinedSessions={combinedSessions} combinedLogs={combinedLogs} events={events} saved={active.data} weekly={semester.weekly||null} setWeekly={weekly=>setSemester(old=>({...old,weekly}))} onSave={save} theme={semester.theme} setTheme={theme=>setSemester(old=>({...old,theme}))} subjectControls={busy=><><section className="paper subject-manager"><span className="kicker">ACADEMIC WORKSPACE</span><h2>My subjects</h2><fieldset disabled={busy||planning}><div className="formgrid"><label>Active subject<select value={active.id} onChange={e=>{const id=e.target.value;setSemester(old=>({...old,active:id}))}}>{semester.subjects.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select></label><button className="outline" disabled={semester.subjects.length===1} onClick={remove}>Delete subject</button><label>New subject<input value={name} maxLength={100} onChange={e=>setName(e.target.value)} placeholder="e.g. Computer Networks"/></label><button disabled={!name.trim()} onClick={add}>Add subject</button><label>Rename active subject<input maxLength={100} value={active.name} onChange={e=>{const title=e.target.value;setSemester(old=>({...old,subjects:old.subjects.map(s=>s.id===old.active?{...s,name:title}:s)}))}}/></label></div></fieldset><p>Generate one shared schedule for all subjects. If weekly availability is off, the active subject's daily hours apply to everyone.</p><button disabled={busy||planning} onClick={planSemester}>{planning?"Planning…":semester.unified?"Reschedule semester":"Generate semester plan"}</button>{planError&&<p role="alert" className="warning">{planError}</p>}{semester.semesterSummary&&<div><p>Last generated plan: {semester.semesterSummary.coverage_percent}% of remaining workload scheduled · {fmt(semester.semesterSummary.unscheduled_minutes)} unscheduled</p><p>Regenerate after changing subjects, dates or availability.</p></div>}{storageError&&<p role="alert" className="warning">Browser storage is unavailable or full. Recent changes may not survive a refresh.</p>}</section><BackupControls semester={semester} disabled={busy||planning} onRestore={workspace=>{setSemester(workspace);setVersion(v=>v+1);setPlanError("");setName("")}}/><StudyAnalytics subjects={semester.subjects} tasks={semester.tasks||[]}/><AcademicTasks tasks={semester.tasks||[]} subjects={semester.subjects} disabled={busy||planning} onChange={tasks=>setSemester(old=>({...old,tasks,taskPlan:[],taskMissing:[]}))}/><section className="paper scheduled-tasks"><h2>Scheduled academic tasks</h2><p>Regenerate the semester plan after editing tasks. Task deadlines are exclusive, just like exam dates.</p>{taskSessions.map(x=><div className="session" key={x.session_id}><div><b>{x.topic}</b><small>{x.date} · {x.minutes} min</small></div></div>)}{(semester.taskMissing||[]).map(t=><p className="warning" key={t.topic_id}>{t.topic}: {fmt(t.remaining)} unscheduled</p>)}</section></>}/>;
+}
