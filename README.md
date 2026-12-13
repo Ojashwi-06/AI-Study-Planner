@@ -14,6 +14,26 @@ StudyBrew is a full-stack academic planning application that turns syllabus PDFs
 - Save work locally in the browser and export or restore JSON backups.
 - Switch between light and dark themes.
 
+## Screenshots
+
+### Study desk
+![Study desk dashboard](docs/screenshots/dashboard.png)
+
+### Academic workspace
+| Subjects | Assignments |
+| --- | --- |
+| ![Subject management](docs/screenshots/subjects.png) | ![Assignment management](docs/screenshots/assignments.png) |
+
+### Calendar
+![Academic calendar](docs/screenshots/calendar.png)
+
+### Focus room
+| Morning Brew | Midnight Brew |
+| --- | --- |
+| ![Focus timer](docs/screenshots/focus.png) | ![Dark focus timer](docs/screenshots/focus-dark.png) |
+
+[Additional dark mode screenshot](docs/screenshots/darkmode.png)
+
 ## Architecture
 
 ```mermaid
